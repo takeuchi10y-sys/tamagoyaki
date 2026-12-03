@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>卵焼き練習</title>
+  </head>
+  <body>
+    <canvas
+      style="border: 1px solid #ccc"
+      id="game"
+      width="400"
+      height="600"
+    ></canvas>
+
+    <div>
+      <button id="pourBtn">卵液を流す（のこり 100%）</button>
+      <button id="doneBtn">完成</button>
+      <button id="retryBtn">もう一度</button>
+    </div>
+    <p id="message"></p>
+
+    <script>
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const pourBtn = document.getElementById("pourBtn");
+      const doneBtn = document.getElementById("doneBtn");
+      const retryBtn = document.getElementById("retryBtn");
+      const message = document.getElementById("message");
+
+      // 卵の膜の場所（ずっと変わらない数字）
+      const EGG_X = 80;
+      const EGG_TOP = 130;
+      const EGG_WIDTH = 240;
+      const EGG_BOTTOM = 470;
+
+      let mode = "rolling"; // "rolling"＝巻いている途中、"moving"＝動かせる、"pouring"＝卵液を流している途中
+      let rollY = EGG_TOP; // 巻いた卵の下の端
+      let rollH = 0; // 巻いた卵の太さ。最初はまだ巻いていないので太さ0
+      let sheetTop = EGG_TOP; // 平らな膜の奥の端
+      let sheetBottom = EGG_BOTTOM; // 平らな膜の手前の端
+      let startY = EGG_TOP; // 今回巻き始めた位置
+      let startH = 0; // 今回巻き始めたときの太さ
+      let isDragging = false;
+      let grabOffset = 0;
+      let pourTimer = null; // 卵液タイマー
+      let cookTime = 0; //今の膜が焼けた時間(1 = 0.1秒)
+      let rollColor = sheetColor(); //巻いた卵の色（最初は生）
+      let layers = []; //巻いた膜ごとの焼き時間を、順番に入れておく棚
+      let eggLeft = 100; //卵液の残り（％）
+
+      // マウスの位置を、キャンバスの中の座標に直す
+      function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      }
+
+      // 焼けた時間で、膜の色を決める
+      function sheetColor() {
+        if (cookTime < 30) return "#fff2b3"; // 生
+        if (cookTime < 80) return "#fad657"; //ちょうどいい
+        return "#a8742a"; //焦げ
+      }
+
+      // 画面を全部描き直す
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // フライパン
+        ctx.fillStyle = "#2e1902";
+        ctx.fillRect(50, 100, 300, 400);
+
+        // 平らな膜（あるときだけ）
+        if (sheetBottom > sheetTop) {
+          ctx.fillStyle = sheetColor();
+          ctx.fillRect(EGG_X, sheetTop, EGG_WIDTH, sheetBottom - sheetTop);
+        }
+
+        // 巻いた卵（巻き始めてから描く）
+        if (rollH > 0) {
+          ctx.fillStyle = rollColor;
+          ctx.beginPath();
+          ctx.roundRect(EGG_X, rollY - rollH, EGG_WIDTH, rollH, 7);
+          ctx.fill();
+        }
+      }
+
+      // 当たり判定：巻いた卵の上をクリックしたかどうか
+      function isOnRoll(pos) {
+        return (
+          pos.x >= EGG_X &&
+          pos.x <= EGG_X + EGG_WIDTH &&
+          pos.y >= rollY - rollH &&
+          pos.y <= rollY
+        );
+      }
+
+      // 巻いた卵が奥の端にあるかどうか
+      function isRollAtTop() {
+        return rollY === EGG_TOP + rollH;
+      }
+
+      draw(); // 最初の1回を描く
+
+      //0.1秒ごとに、膜があれば焼き進める
+      setInterval(() => {
+        if (sheetBottom > sheetTop) {
+          cookTime += 1;
+          draw();
+        }
+      }, 100);
+
+      // ===== キャンバスのマウス操作 =====
+
+      canvas.addEventListener("mousedown", (e) => {
+        const pos = getPos(e);
+
+        if (mode === "rolling") {
+          isDragging = true;
+        } else if (mode === "moving" && isOnRoll(pos)) {
+          isDragging = true;
+          grabOffset = rollY - pos.y;
+        }
+      });
+
+      canvas.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const pos = getPos(e);
+
+        if (mode === "rolling") {
+          const y = Math.min(Math.max(pos.y, EGG_TOP), sheetBottom);
+          if (y > rollY) {
+            rollY = y;
+            sheetTop = rollY; // 巻いた分だけ、平らな膜が短くなる
+            rollH = startH + (rollY - startY) * 0.15;
+            draw();
+          }
+
+          rollColor = sheetColor(); //巻いた卵の外側は、今巻いている膜の色
+
+          // 膜の手前の端まで巻き終わったら、動かす場面へ
+          if (rollY === sheetBottom) {
+            mode = "moving";
+            layers.push(cookTime); //この膜の焼き具合を覚えておく
+            isDragging = false;
+            sheetTop = sheetBottom; // 平らな膜はもうない
+            draw();
+          }
+        } else if (mode === "moving") {
+          const y = pos.y + grabOffset;
+          rollY = Math.min(Math.max(y, EGG_TOP + rollH), EGG_BOTTOM);
+          draw();
+        }
+      });
+
+      // ===== 卵液ボタン =====
+
+      pourBtn.addEventListener("mousedown", () => {
+        // 巻き終わって、卵が奥にあるとき → 新しく流し始める
+        const canStart = mode === "moving" && isRollAtTop();
+        // 流したあと、まだ巻き始めていないとき → 流し足す
+        const canAdd = mode === "rolling" && rollY === startY && isRollAtTop();
+
+        if (!canStart && !canAdd) return;
+        if (eggLeft <= 0) return; //卵液がもうない
+
+        if (canStart) {
+          sheetBottom = rollY; // 卵のすぐ手前からのび始める
+          cookTime = 0; // 新しい膜なので、生から
+        }
+        // 流し足すときは、今の膜の続きからのびる
+
+        mode = "pouring";
+        sheetTop = EGG_TOP;
+
+        pourTimer = setInterval(() => {
+          if (eggLeft <= 0) return; // なくなったらもう伸びない）
+          sheetBottom = Math.min(sheetBottom + 4, EGG_BOTTOM);
+          eggLeft -= 1;
+          pourBtn.textContent = `卵液を流す（のこり ${eggLeft}%）`;
+          draw();
+        }, 30);
+      });
+
+      // ===== 離した（キャンバスでもボタンでも） =====
+
+      window.addEventListener("mouseup", () => {
+        isDragging = false;
+
+        if (mode === "pouring") {
+          clearInterval(pourTimer); // タイマーを止める
+
+          if (sheetBottom > rollY) {
+            // 新しい膜ができたので、また巻ける
+            mode = "rolling";
+            startY = rollY;
+            startH = rollH;
+            sheetTop = rollY;
+          } else {
+            mode = "moving";
+          }
+          draw();
+        }
+      });
+
+      // ===== 完成ボタン =====
+
+      // 焼き時間から、焼き具合の名前を返す
+      function cookLabel(time) {
+        if (time < 30) return "生";
+        if (time < 80) return "ちょうどいい";
+        return "焦げ";
+      }
+
+      doneBtn.addEventListener("click", () => {
+        if (mode === "done") return;
+
+        // まだ巻いてない膜が残っているとき
+        if (sheetBottom > sheetTop) {
+          message.textContent =
+            "まだ巻いていない膜が残っているよ。巻いてから完成にしよう。";
+          return;
+        }
+
+        mode = "done";
+
+        // 何回目が焦げ・生だったかを探す
+        const burnt = [];
+        const raw = [];
+        layers.forEach((time, i) => {
+          if (cookLabel(time) === "焦げ") burnt.push(i + 1);
+          if (cookLabel(time) === "生") raw.push(i + 1);
+        });
+
+        let text = `${layers.length}回巻いただし巻きができたよ。`;
+        if (burnt.length > 0) {
+          text += `${burnt.join("回目と")}回目が焦げちゃったね。`;
+        } else if (raw.length > 0) {
+          text += `${raw.join("回目と")}回目が生っぽいね。`;
+        } else if (layers.length < 3) {
+          text += "焼き加減は上手！ もう少し巻くと、ふっくらするよ。";
+        } else {
+          text += "全部ちょうどいい焼き加減。料亭みたいなだし巻き！";
+        }
+        message.textContent = text;
+      });
+
+      retryBtn.addEventListener("click", () => {
+        location.reload(); // ページを読み込み直して、最初から
+      });
+    </script>
+  </body>
+</html>
