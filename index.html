@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <title>卵焼き練習</title>
+    <style>
+      /* キャンバスの上で指を動かしても、画面がスクロールしないようにする */
+      canvas {
+        touch-action: none;
+      }
+      /* ボタンを長押ししても、文字の選択やメニューが出ないようにする */
+      button {
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+    </style>
   </head>
   <body>
     <canvas
@@ -114,7 +127,7 @@
 
       // ===== キャンバスのマウス操作 =====
 
-      canvas.addEventListener("mousedown", (e) => {
+      canvas.addEventListener("pointerdown", (e) => {
         const pos = getPos(e);
 
         if (mode === "rolling") {
@@ -125,7 +138,7 @@
         }
       });
 
-      canvas.addEventListener("mousemove", (e) => {
+      canvas.addEventListener("pointermove", (e) => {
         if (!isDragging) return;
         const pos = getPos(e);
 
@@ -157,7 +170,7 @@
 
       // ===== 卵液ボタン =====
 
-      pourBtn.addEventListener("mousedown", () => {
+      pourBtn.addEventListener("pointerdown", () => {
         // 巻き終わって、卵が奥にあるとき → 新しく流し始める
         const canStart = mode === "moving" && isRollAtTop();
         // 流したあと、まだ巻き始めていないとき → 流し足す
@@ -186,7 +199,7 @@
 
       // ===== 離した（キャンバスでもボタンでも） =====
 
-      window.addEventListener("mouseup", () => {
+      window.addEventListener("pointerup", () => {
         isDragging = false;
 
         if (mode === "pouring") {
