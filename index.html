@@ -178,8 +178,8 @@
         pourTimer = setInterval(() => {
           if (eggLeft <= 0) return; // なくなったらもう伸びない）
           sheetBottom = Math.min(sheetBottom + 4, EGG_BOTTOM);
-          eggLeft -= 1;
-          pourBtn.textContent = `卵液を流す（のこり ${eggLeft}%）`;
+          eggLeft -= 0.5;
+          pourBtn.textContent = `卵液を流す（のこり ${Math.ceil(eggLeft)}%）`;
           draw();
         }, 30);
       });
